@@ -564,6 +564,7 @@ body.dark #pg-portal::after,#pg-admin::after{background:rgba(26,26,26,0.55);}
       <button class="action-btn" id="forms-reminder-btn" style="width:auto;padding:8px 16px;font-size:13px;margin:0;">📝 Complete My Forms</button>
     </div>
     <div id="test-paydue-banner"></div>
+    <div id="my-pay-card" style="display:none;"></div>
     <div id="notify-banners" style="margin-bottom:1rem;"></div>
     <div id="ann-sec"></div>
     <div class="streak-bar" id="streak-bar" style="display:none;">
@@ -859,6 +860,12 @@ body.dark #pg-portal::after,#pg-admin::after{background:rgba(26,26,26,0.55);}
       <p class="section-title">My Stats</p>
       <p class="section-sub">Your activity at a glance</p>
       <div id="workout-stats"></div>
+    </div>
+    <!-- MY PAYMENTS TAB -->
+    <div id="tab-payments" class="portal-tab" style="display:none;">
+      <p class="section-title">My Payments</p>
+      <p class="section-sub">Your plan, next due date, and past payments</p>
+      <div id="my-payments-body"><p style="color:var(--sub);font-size:13px;">Loading...</p></div>
     </div>
     <!-- COMPLETED TAB -->
     <div id="tab-done" class="portal-tab" style="display:none;">
@@ -2005,6 +2012,96 @@ function switchPortalTab(name,btn){
   if(name==="recipes") loadRecipes();
   if(name==="checkin"){ loadGoal(); }
   if(name==="stats") loadWorkoutStats();
+  if(name==="payments") loadMyPayments(true);
+}
+
+// CLIENT: MY PAYMENTS
+// Shows the client's plan, next due date and past payments. Heather's
+// private payment notes are never shown to the client.
+var myPaymentsCache = null;
+function loadMyPayments(renderTab){
+  if(!DB || !currentUserKey || !currentUserCodeKey) return;
+  DB.ref("codes/"+currentUserCodeKey).once("value", function(cs){
+    var cd = cs.val() || {};
+    DB.ref("payments/"+currentUserKey).once("value", function(ps){
+      var list = [];
+      if(ps.exists()) ps.forEach(function(c){ var v=c.val(); if(v) list.push(v); });
+      list.sort(function(a,b){ return (b.ts||0)-(a.ts||0); });
+      var latest = list.filter(function(p){ return !p.returned; })[0];
+      var nextDue = cd.nextDue || (latest && latest.nextDue) || "";
+      var hasPlan = !!(cd.planAmount && parseInt(cd.planWeeks,10)>0);
+      var show = cd.paymentStatus!=="exempt" && (hasPlan || nextDue || list.length);
+      myPaymentsCache = {cd:cd, list:list, nextDue:nextDue, hasPlan:hasPlan, show:show};
+      renderMyPayCard();
+      // iPhone Safari ignores hidden options, so add or remove the option itself
+      var sel = document.getElementById("portal-nav-select");
+      var opt = document.getElementById("nav-opt-payments");
+      if(show && !opt && sel){
+        opt = document.createElement("option"); opt.value = "payments"; opt.id = "nav-opt-payments"; opt.textContent = "My Payments";
+        var msgOpt = sel.querySelector('option[value="msg"]');
+        if(msgOpt && msgOpt.nextSibling) sel.insertBefore(opt, msgOpt.nextSibling); else sel.appendChild(opt);
+      } else if(!show && opt){ opt.remove(); }
+      if(renderTab) renderMyPaymentsTab();
+    });
+  });
+}
+function myDueStatus(nextDue){
+  if(!nextDue) return {text:"", tone:"none"};
+  var due = new Date(nextDue+"T00:00:00").getTime();
+  var today = new Date(new Date().toDateString()).getTime();
+  var days = Math.round((due-today)/864e5);
+  if(days < 0) return {text:"Past due since "+formatDueDate(nextDue), tone:"late"};
+  if(days === 0) return {text:"Due today", tone:"soon"};
+  if(days <= 7) return {text:"Due in "+days+" day"+(days===1?"":"s"), tone:"soon"};
+  return {text:"Due "+formatDueDate(nextDue), tone:"ok"};
+}
+function renderMyPayCard(){
+  var el = document.getElementById("my-pay-card");
+  var m = myPaymentsCache;
+  if(!el) return;
+  if(!m || !m.show || !m.nextDue){ el.style.display="none"; el.innerHTML=""; return; }
+  var st = myDueStatus(m.nextDue);
+  var border = st.tone==="late" ? "#c05040" : (st.tone==="soon" ? "#c9a227" : "var(--border)");
+  var amt = m.hasPlan ? payMoney(m.cd.planAmount)+" " : "";
+  el.style.display = "block";
+  el.innerHTML = "<div style='background:var(--card);border:1.5px solid "+border+";border-radius:12px;padding:12px 16px;margin-bottom:1rem;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;'>"+
+    "<div><div style='font-size:12px;color:var(--sub);text-transform:uppercase;letter-spacing:0.5px;'>Next Payment</div>"+
+    "<div style='font-size:15px;font-weight:700;color:var(--text);'>"+ex(amt)+ex(amt?st.text.charAt(0).toLowerCase()+st.text.slice(1):st.text)+"</div></div>"+
+    "<button class='action-btn sec' style='width:auto;margin:0;font-size:13px;padding:7px 14px;' onclick='switchPortalTab(\"payments\",null)'>View My Payments</button></div>";
+}
+function renderMyPaymentsTab(){
+  var el = document.getElementById("my-payments-body");
+  var m = myPaymentsCache;
+  if(!el) return;
+  if(!m || !m.show){ el.innerHTML = "<p style='color:var(--sub);font-size:13px;'>No payment information yet.</p>"; return; }
+  var h = "";
+  if(m.hasPlan || m.nextDue){
+    var st = myDueStatus(m.nextDue);
+    h += "<div class='admin-card' style='margin-bottom:1rem;'>";
+    if(m.hasPlan){
+      var w = parseInt(m.cd.planWeeks,10);
+      h += "<p style='font-size:12px;color:var(--sub);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:2px;'>My Plan</p>";
+      h += "<p style='font-size:17px;font-weight:700;color:var(--text);margin-bottom:10px;'>"+ex(payMoney(m.cd.planAmount))+" every "+w+" week"+(w===1?"":"s")+"</p>";
+    }
+    if(m.nextDue){
+      h += "<p style='font-size:12px;color:var(--sub);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:2px;'>Next Payment</p>";
+      h += "<p style='font-size:15px;font-weight:600;color:"+(st.tone==="late"?"#c05040":"var(--text)")+";'>"+ex(formatDueDate(m.nextDue))+(st.tone==="late"?" · past due":(st.tone==="soon"?" · "+ex(st.text.toLowerCase()):""))+"</p>";
+    }
+    h += "<p style='font-size:12px;color:var(--sub);margin-top:10px;'>Questions about a payment? Send me a message anytime.</p>";
+    h += "</div>";
+  }
+  h += "<p style='font-size:13px;font-weight:600;margin-bottom:8px;'>Past Payments</p>";
+  if(!m.list.length){
+    h += "<p style='color:var(--sub);font-size:13px;'>No payments yet.</p>";
+  } else {
+    m.list.forEach(function(p){
+      var d = p.date ? formatDueDate(p.date) : new Date(p.ts).toLocaleDateString();
+      h += "<div style='display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:0.5px solid var(--border);font-size:14px;'>"+
+        "<span style='color:var(--text);'>"+ex(d)+"</span>"+
+        "<span style='font-weight:600;color:var(--text);'>"+ex(payMoney(p.amount))+(p.returned?" <span style='background:#8a8a8a;color:#fff;font-size:10px;padding:1px 6px;border-radius:5px;'>REFUNDED</span>":"")+"</span></div>";
+    });
+  }
+  el.innerHTML = h;
 }
 
 function showTrialBanner(found){
@@ -2083,6 +2180,7 @@ function doLogin(){
       showTrialBanner(found);
       var tpb = document.getElementById("test-paydue-banner"); if(tpb) tpb.innerHTML = "";
       showTestAccountPaymentDueBanner(found);
+      myPaymentsCache = null; renderMyPayCard(); loadMyPayments(false);
       loadMyUserData(function(){ refreshPopularVideos(function(){ loadVideos(); }); });
       loadAnnouncements();
       loadStreak();
@@ -5977,7 +6075,7 @@ function paymentDueBannerHtml(due, isAdmin){
     return "<div style='display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;'><span><strong>"+ex(d.name)+"</strong> · "+label+"</span>"+btn+"</div>";
   }).join("");
   return "<div style='background:#fff7f0;border:1.5px solid #e8c0a0;border-radius:10px;padding:12px 16px;margin-bottom:1rem;color:#3a2a1a;font-size:14px;'>"+
-    "<div style='display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;'><strong>💵 Payments to check</strong>"+
+    "<div style='display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;'><strong>Payments to check</strong>"+
     "<button onclick='this.parentNode.parentNode.style.display=\"none\"' style='background:none;border:none;font-size:18px;cursor:pointer;color:#9a8a7a;' aria-label='Dismiss'>✕</button></div>"+
     rows+(isAdmin?"":"<p style='font-size:12px;color:#9a8a7a;margin-top:4px;'>Only you see this on your test account.</p>")+"</div>";
 }
@@ -6640,20 +6738,20 @@ function loadClientPayments(){
         if(paySnap.exists()) paySnap.forEach(function(c){ var v=c.val(); v._key=c.key; history.push(v); });
         history.sort(function(a,b){ return b.ts-a.ts; });
         var pillColor = isExempt ? "#7a6a9c" : (isPaid ? "#4a7c5c" : "#c05040");
-        var pillText = isExempt ? "🎁 No Charge" : (isPaid ? "✅ Paid" : "❌ Unpaid");
+        var pillText = isExempt ? "No Charge" : (isPaid ? "Paid" : "Unpaid");
         var h = "<div style='display:flex;align-items:center;gap:10px;margin-bottom:1rem;flex-wrap:wrap;'>";
         h += "<span style='padding:4px 12px;border-radius:12px;font-size:13px;font-weight:600;color:#fff;background:"+pillColor+";'>"+pillText+"</span>";
         if(!isExempt){
           h += "<button class='action-btn sec' style='width:auto;margin-bottom:0;font-size:13px;padding:7px 12px;' onclick='markPaymentStatus(\""+(isPaid?"unpaid":"paid")+"\")'>Mark as "+(isPaid?"Unpaid":"Paid")+"</button>";
           h += "<button class='action-btn sec' style='width:auto;margin-bottom:0;font-size:13px;padding:7px 12px;' onclick='markPaymentStatus(\"exempt\")'>No Charge</button>";
         } else {
-          h += "<button class='action-btn sec' style='width:auto;margin-bottom:0;font-size:13px;padding:7px 12px;' onclick='markPaymentStatus(\"unpaid\")'>Undo — Track Payments Normally</button>";
+          h += "<button class='action-btn sec' style='width:auto;margin-bottom:0;font-size:13px;padding:7px 12px;' onclick='markPaymentStatus(\"unpaid\")'>Undo No Charge</button>";
         }
         h += "</div>";
         if(!isPaid || isExempt){
           h += "<div style='display:flex;align-items:center;gap:8px;margin-bottom:1rem;'>";
           if(cd.paymentStatusNote){
-            h += "<p style='font-size:13px;color:var(--sub);flex:1;'>💬 "+ex(cd.paymentStatusNote)+"</p>";
+            h += "<p style='font-size:13px;color:var(--sub);flex:1;'>Note: "+ex(cd.paymentStatusNote)+"</p>";
           } else {
             h += "<p style='font-size:13px;color:var(--sub);flex:1;'>No reason noted.</p>";
           }
@@ -6661,20 +6759,48 @@ function loadClientPayments(){
           h += "</div>";
         }
         if(isExempt){
-          h += "<p class='tip' style='margin-bottom:1rem;'>This client is marked No Charge — they won't show up under the Unpaid filter or badge, and won't be affected by any future payment reminders.</p>";
+          h += "<p class='tip' style='margin-bottom:1rem;'>This client is marked No Charge. They won't show up under the Unpaid filter or badge, and won't be affected by any future payment reminders.</p>";
         }
         var latestPay = history.filter(function(p){ return !p.returned; })[0];
         var currentDue = cd.nextDue || (latestPay && latestPay.nextDue) || "";
-        h += "<div class='admin-card' style='background:var(--inp);margin-bottom:1rem;'>";
-        h += "<p style='font-size:13px;font-weight:600;margin-bottom:8px;'>Payment Plan</p>";
+        var hasPlan = !!(cd.planAmount && parseInt(cd.planWeeks,10)>0);
+        // PLAN CARD: one Paid button when a plan is set up
+        if(hasPlan){
+          var dueMsP = currentDue ? new Date(currentDue+"T00:00:00").getTime() : 0;
+          var todayMsP = new Date(new Date().toDateString()).getTime();
+          var dueChip = !currentDue ? "" : (dueMsP < todayMsP ? " <span style='background:#c05040;color:#fff;font-size:11px;padding:2px 8px;border-radius:8px;'>Overdue</span>" : (dueMsP <= todayMsP+7*864e5 ? " <span style='background:#c9a227;color:#fff;font-size:11px;padding:2px 8px;border-radius:8px;'>Due soon</span>" : ""));
+          h += "<div class='admin-card' style='background:var(--inp);margin-bottom:1rem;'>";
+          h += "<p style='font-size:12px;color:var(--sub);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:4px;'>Payment Plan</p>";
+          h += "<p style='font-size:17px;font-weight:700;color:var(--text);margin-bottom:2px;'>"+ex(payMoney(cd.planAmount))+" every "+parseInt(cd.planWeeks,10)+" week"+(parseInt(cd.planWeeks,10)===1?"":"s")+"</p>";
+          h += "<p style='font-size:14px;color:var(--text);margin-bottom:12px;'>"+(currentDue ? "Next due "+formatDueDate(currentDue)+dueChip : "No due date set")+"</p>";
+          h += "<button class='action-btn' style='margin-bottom:10px;' onclick='markPlanPaid(null)'>Paid</button>";
+          h += "<div style='display:flex;flex-wrap:wrap;gap:14px;font-size:13px;'>";
+          h += "<a href='#' onclick='togglePayPanel(\"plan-paid-other\");return false;' style='color:var(--accent);'>Paid on a different day</a>";
+          h += "<a href='#' onclick='togglePayPanel(\"plan-form\");return false;' style='color:var(--accent);'>Edit Plan</a>";
+          h += "<a href='#' onclick='removePaymentPlan();return false;' style='color:var(--accent);'>Remove Plan</a>";
+          h += "</div>";
+          h += "<div id='plan-paid-other' style='display:none;margin-top:12px;'>";
+          h += "<div class='form-row'><span class='form-label'>Date Paid</span><input class='form-input' id='plan-paid-date' type='date' /></div>";
+          h += "<button class='action-btn sec' style='margin-top:4px;' onclick='markPlanPaid(document.getElementById(\"plan-paid-date\").value)'>Mark Paid on This Day</button>";
+          h += "</div>";
+        } else {
+          h += "<div style='margin-bottom:1rem;'>";
+          h += "<button class='action-btn' onclick='togglePayPanel(\"plan-form\")'>+ Add Payment Plan</button>";
+          if(currentDue) h += "<p class='tip' style='margin-top:6px;'>Next due "+formatDueDate(currentDue)+"</p>";
+        }
+        // PLAN FORM (add or edit)
+        h += "<div id='plan-form' style='display:none;margin-top:12px;'>";
         h += "<div class='inline-row'>";
         h += "<div class='form-row'><span class='form-label'>Amount</span><input class='form-input' id='plan-amount' type='text' placeholder='e.g. 120' value=\""+ex(cd.planAmount||"").replace(/"/g,"&quot;")+"\" /></div>";
         h += "<div class='form-row'><span class='form-label'>Repeats Every (weeks)</span><input class='form-input' id='plan-weeks' type='number' min='1' step='1' placeholder='e.g. 6' value='"+(cd.planWeeks||"")+"' /></div>";
         h += "</div>";
-        h += "<div class='form-row'><span class='form-label'>Next Due Date</span><input class='form-input' id='plan-nextdue' type='date' value='"+ex(currentDue)+"' /></div>";
+        h += "<div class='form-row'><span class='form-label'>"+(hasPlan?"Next Due Date":"First Due Date")+"</span><input class='form-input' id='plan-nextdue' type='date' value='"+ex(currentDue)+"' /></div>";
         h += "<button class='action-btn' style='margin-top:4px;' onclick='savePaymentPlan()'>Save Plan</button>";
-        h += "<p class='tip' style='margin-top:6px;'>Leave the plan blank for clients without a set schedule. You can set a due date here without logging a payment.</p>";
         h += "</div>";
+        h += "</div>";
+        // ONE OFF PAYMENTS, tucked away
+        h += "<p style='margin-bottom:1rem;font-size:13px;'><a href='#' onclick='togglePayPanel(\"pay-form-wrap\");return false;' style='color:var(--accent);'>"+(hasPlan?"Log a different payment":"+ Log a payment")+"</a></p>";
+        h += "<div id='pay-form-wrap' style='display:none;'>";
         h += "<div class='admin-card' style='background:var(--inp);margin-bottom:1rem;'>";
         h += "<p style='font-size:13px;font-weight:600;margin-bottom:8px;' id='pay-form-title'>+ Log a Payment</p>";
         h += "<div class='form-row'><span class='form-label'>Amount</span><input class='form-input' id='pay-amount' type='text' placeholder='e.g. 50, $50, or 0 for free/promo' /></div>";
@@ -6685,15 +6811,16 @@ function loadClientPayments(){
         h += "<button class='action-btn' id='pay-form-btn' style='margin-top:8px;' onclick='logPayment()'>Log Payment</button>";
         h += "<button class='action-btn sec' id='pay-form-cancel' style='margin-top:8px;display:none;' onclick='cancelEditPayment()'>Cancel</button>";
         h += "</div>";
+        h += "</div>";
         h += "<p style='font-size:13px;font-weight:600;margin-bottom:8px;'>Payment History</p>";
         if(!history.length){
           h += "<p style='color:var(--sub);font-size:13px;'>No payments logged yet.</p>";
         } else {
           history.forEach(function(p){
-            var d = p.date || new Date(p.ts).toLocaleDateString();
+            var d = p.date ? formatDueDate(p.date) : new Date(p.ts).toLocaleDateString();
             h += "<div style='padding:10px 0;border-bottom:0.5px solid var(--border);'>";
             h += "<div style='display:flex;justify-content:space-between;align-items:flex-start;gap:8px;'>";
-            h += "<div><strong style='font-size:14px;color:var(--text);'>"+ex(p.amount||"")+"</strong> <span style='font-size:12px;color:var(--sub);'>· Paid "+ex(d)+"</span>"+(p.nextDue?" <span style='font-size:12px;color:var(--sub);'>· Next due "+ex(p.nextDue)+"</span>":"")+(p.promo?" <span style='background:#c9a227;color:#fff;font-size:10px;padding:1px 6px;border-radius:5px;'>"+ex(p.promo)+"</span>":"")+(p.returned?" <span style='background:#c05040;color:#fff;font-size:10px;padding:1px 6px;border-radius:5px;'>RETURNED</span>":"")+(p.note?"<br/><span style='font-size:12px;color:var(--sub);'>"+ex(p.note)+"</span>":"")+(p.returned&&p.returnNote?"<br/><span style='font-size:12px;color:#c05040;'>Return reason: "+ex(p.returnNote)+"</span>":"")+"</div>";
+            h += "<div><strong style='font-size:14px;color:var(--text);'>"+ex(payMoney(p.amount||""))+"</strong> <span style='font-size:12px;color:var(--sub);'>· Paid "+ex(d)+"</span>"+(p.nextDue?" <span style='font-size:12px;color:var(--sub);'>· Next due "+ex(formatDueDate(p.nextDue))+"</span>":"")+(p.promo?" <span style='background:#c9a227;color:#fff;font-size:10px;padding:1px 6px;border-radius:5px;'>"+ex(p.promo)+"</span>":"")+(p.returned?" <span style='background:#c05040;color:#fff;font-size:10px;padding:1px 6px;border-radius:5px;'>RETURNED</span>":"")+(p.note?"<br/><span style='font-size:12px;color:var(--sub);'>"+ex(p.note)+"</span>":"")+(p.returned&&p.returnNote?"<br/><span style='font-size:12px;color:#c05040;'>Return reason: "+ex(p.returnNote)+"</span>":"")+"</div>";
             h += "<div style='display:flex;gap:6px;flex-shrink:0;'><button class='edit-btn' onclick='startEditPayment(\""+p._key+"\")'>Edit</button>"+(p.returned?"":"<button class='action-btn sec' style='width:auto;margin-bottom:0;font-size:11px;padding:5px 8px;' onclick='returnPaymentEntry(\""+p._key+"\")'>Return</button>")+"<button class='del-btn' onclick='deletePaymentEntry(\""+p._key+"\")'>✕</button></div>";
             h += "</div></div>";
           });
@@ -6702,7 +6829,8 @@ function loadClientPayments(){
         var dateInput = document.getElementById("pay-date");
         var tzToday = new Date(Date.now() - new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
         if(dateInput) dateInput.value = tzToday;
-        currentPlan = {amount: cd.planAmount||"", weeks: parseInt(cd.planWeeks,10)||0, codeKey: realKey};
+        currentPlan = {amount: cd.planAmount||"", weeks: parseInt(cd.planWeeks,10)||0, codeKey: realKey, nextDue: currentDue||""};
+        var ppd = document.getElementById("plan-paid-date"); if(ppd) ppd.value = tzToday;
         if(currentPlan.amount) document.getElementById("pay-amount").value = currentPlan.amount;
         fillNextDueFromPlan();
         if(dateInput) dateInput.addEventListener("change", fillNextDueFromPlan);
@@ -6713,7 +6841,39 @@ function loadClientPayments(){
 }
 
 var editingPaymentKey = null;
-var currentPlan = {amount:"", weeks:0, codeKey:null};
+var currentPlan = {amount:"", weeks:0, codeKey:null, nextDue:""};
+
+function payMoney(a){ var s = String(a||"").trim(); return /^\d+(\.\d+)?$/.test(s) ? "$"+s : s; }
+function todayLocalISO(){ var d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+function togglePayPanel(id){
+  var el = document.getElementById(id);
+  if(el) el.style.display = el.style.display==="none" ? "block" : "none";
+}
+// Paid button: records the plan amount as paid and moves the next due date
+// forward from the DUE date (not the day paid), so the schedule stays steady.
+function markPlanPaid(paidDate){
+  if(!DB||!currentClientKey||!currentPlan.weeks||!currentPlan.amount) return;
+  var date = paidDate || todayLocalISO();
+  var base = currentPlan.nextDue || date;
+  var newNext = addWeeksToDate(base, currentPlan.weeks);
+  if(!confirm("Mark "+payMoney(currentPlan.amount)+" paid on "+formatDueDate(date)+"? Next due will be "+formatDueDate(newNext)+".")) return;
+  resolveClientCodeKey(function(realKey){
+    if(!realKey){ alert("Couldn't find this client's access code. Nothing was saved."); return; }
+    DB.ref("payments/"+currentClientKey).push({
+      amount: currentPlan.amount, date: date, nextDue: newNext, dueDate: currentPlan.nextDue||null, plan: true, promo: "", note: "", ts: Date.now()
+    }, function(e){
+      if(e){ alert("Couldn't save. Please try again."); return; }
+      DB.ref("codes/"+realKey).update({paymentStatus:"paid", nextDue:newNext}, function(){ loadClientPayments(); });
+    });
+  });
+}
+function removePaymentPlan(){
+  if(!DB||!confirm("Remove this payment plan? Their payment history stays.")) return;
+  resolveClientCodeKey(function(realKey){
+    if(!realKey) return;
+    DB.ref("codes/"+realKey).update({planAmount:null, planWeeks:null}, function(){ loadClientPayments(); });
+  });
+}
 
 function addWeeksToDate(dateStr, weeks){
   if(!dateStr || !weeks) return "";
@@ -6732,6 +6892,7 @@ function savePaymentPlan(){
   var amount = document.getElementById("plan-amount").value.trim();
   var weeks = parseInt(document.getElementById("plan-weeks").value,10);
   var nextDue = document.getElementById("plan-nextdue").value;
+  if(!amount || !(weeks>0) || !nextDue){ alert("Please fill in the amount, how many weeks, and the due date."); return; }
   resolveClientCodeKey(function(realKey){
     if(!realKey){ alert("Couldn't find this client's access code."); return; }
     DB.ref("codes/"+realKey).update({planAmount: amount||null, planWeeks: weeks>0?weeks:null, nextDue: nextDue||null}, function(e){
@@ -6763,6 +6924,7 @@ function startEditPayment(entryKey){
     var p = snap.val();
     if(!p) return;
     editingPaymentKey = entryKey;
+    var wrap = document.getElementById("pay-form-wrap"); if(wrap) wrap.style.display = "block";
     document.getElementById("pay-amount").value = p.amount || "";
     document.getElementById("pay-date").value = p.date || "";
     document.getElementById("pay-nextdue").value = p.nextDue || "";
@@ -8784,6 +8946,6 @@ function formatSeconds(s){
 }
 </script>
 <p style="text-align:center;font-size:11px;color:#9a8a7a;padding:14px 16px 0;font-family:'Raleway',sans-serif;">Photos by <a href="https://christavphotography.com" target="_blank" rel="noopener" style="color:#a76a5b;text-decoration:none;">Christa V Photography</a></p>
-<p style="text-align:center;font-size:10px;color:#c0b5a8;padding:10px 0;">build: v2026.10.28b</p>
+<p style="text-align:center;font-size:10px;color:#c0b5a8;padding:10px 0;">build: v2026.12.02b</p>
 </body>
 </html>
