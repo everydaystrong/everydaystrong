@@ -5,16 +5,16 @@
 /* Layout: one narrow column; next session up top, calendar, how weeks build, settings; bottom sheet for a session; full screen timer */
 :root{
   --work-bg:#F3E4DE; --rest-bg:#FFFCF9; --hot:#B03358; --bg:#F5F0EB; --surface:#FFFFFF; --ink:#3A2A1A; --muted:#9A8A7A; --line:#E8DFD6;
-  --rust:#A76A5B; --rust-soft:#F3E4DE; --brown:#6A5A48; --sage:#7E9A86; --sage-soft:#E4ECE5; --flow:#B0805E; --flow-soft:#F7E9DC;
+  --rust:#A76A5B; --rust-soft:#F3E4DE; --brown:#6A5A48; --sage:#9C6352; --sage-soft:#EFDDD5; --flow:#B0805E; --flow-soft:#F7E9DC;
   --display:"Raleway",system-ui,-apple-system,"Segoe UI",sans-serif;
   --body:"Raleway",system-ui,-apple-system,"Segoe UI",sans-serif;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --bg:#1E1915; --surface:#2A231E; --ink:#F2EAE2; --muted:#B3A496; --line:#3D332C;
-  --work-bg:#4A2E26; --rest-bg:#1A1613; --hot:#F0829F; --rust:#D99A88; --rust-soft:#45302A; --brown:#D8C3AE; --sage:#A3BFAB; --sage-soft:#28362D; --flow:#E0B08A; --flow-soft:#44352A; color-scheme:dark}}
+  --work-bg:#4A2E26; --rest-bg:#1A1613; --hot:#F0829F; --rust:#D99A88; --rust-soft:#45302A; --brown:#D8C3AE; --sage:#D99A88; --sage-soft:#45302A; --flow:#E0B08A; --flow-soft:#44352A; color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#1E1915; --surface:#2A231E; --ink:#F2EAE2; --muted:#B3A496; --line:#3D332C;
-  --work-bg:#4A2E26; --rest-bg:#1A1613; --hot:#F0829F; --rust:#D99A88; --rust-soft:#45302A; --brown:#D8C3AE; --sage:#A3BFAB; --sage-soft:#28362D; --flow:#E0B08A; --flow-soft:#44352A; color-scheme:dark}
+  --work-bg:#4A2E26; --rest-bg:#1A1613; --hot:#F0829F; --rust:#D99A88; --rust-soft:#45302A; --brown:#D8C3AE; --sage:#D99A88; --sage-soft:#45302A; --flow:#E0B08A; --flow-soft:#44352A; color-scheme:dark}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html,body{background:var(--bg);color:var(--ink)}
@@ -855,7 +855,7 @@ document.getElementById("resetYes").onclick=()=>{S.done={};S.inprog=null;save();
 render();
 
 /* ---------- Home Screen app: load the newest version when it changes ---------- */
-const BUILD="202612081822";
+const BUILD="202612081824";
 async function checkUpdate(){
   if(!/everydaystrongfit\.com$/.test(location.hostname))return;
   if(T&&!T.paused)return; // never reload in the middle of a workout
