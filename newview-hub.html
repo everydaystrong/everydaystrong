@@ -70,6 +70,8 @@ h2{font:700 21px/1.2 Raleway,sans-serif;margin:0;color:var(--navy)}
 .iw .item{padding-right:calc(14px + var(--acts,0px))}
 .acts{position:absolute;right:10px;top:50%;transform:translateY(-50%);display:flex;gap:6px;align-items:center}
 .flag{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:#c9c4bb;font-size:19px}
+.flag.ck{color:var(--green);font-weight:800}
+.flag.ck:active{background:#e6f1ea}
 .flag[aria-pressed=true]{background:#e6f1ea;border-color:#b9d7c4;color:#3f6f55}
 .lnk{min-height:40px;display:inline-flex;align-items:center;padding:0 14px;border-radius:20px;background:#e6f1ea;color:#3f6f55;font-weight:700;font-size:14px;text-decoration:none;white-space:nowrap}
 .tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
@@ -143,6 +145,7 @@ textarea{min-height:120px;resize:vertical}
 .row{display:flex;gap:8px;align-items:center}
 .badge{font-size:13px;font-weight:600;color:var(--green);background:var(--post);border-radius:20px;padding:3px 10px;white-space:nowrap}
 a.open{color:var(--green);font-weight:600;font-size:15px;display:inline-block;margin-top:8px;overflow-wrap:anywhere}
+.status:not(:empty){position:fixed;bottom:calc(28px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:var(--navy);color:#fff;padding:10px 18px;border-radius:22px;z-index:20;font-weight:600;white-space:nowrap;margin:0}
 .status{font-size:14px;color:var(--mute);text-align:center;margin-top:10px}
 </style>
 </head>
@@ -216,7 +219,8 @@ function itemHTML(v,showDate=true){
   const showLk=okLink(v.link)&&(!v.surprise||isOwner);
   const lk=showLk?`<a class="lnk" href="${esc(v.link.trim())}" target="_blank" rel="noopener" aria-label="Open link for ${esc(v.title)}">${v.surprise?'🎁 ':''}Link ↗</a>`:'';
   const fl=v.stage!=='posted'?`<button class="flag" data-flag="${esc(v.id)}" aria-pressed="${!!v.top}" aria-label="Next trip">⚑</button>`:'';
-  return `<div class="iw" style="--acts:${(lk?92:0)+(fl?52:0)}px"><button class="item" data-open="${esc(v.id)}"><span style="overflow:hidden"><div class="t">${esc(v.title||'Untitled')}</div>${voteLine(v)}${sub?`<div class="s">${sub}</div>`:''}${tg?`<div class="tags">${tg}</div>`:''}</span>${showDate&&v.date?`<span class="d">${esc(shortD(v.date))}</span>`:''}</button><div class="acts">${fl}${lk}</div></div>`}
+  const ck=v.stage==='ideas'?`<button class="flag ck" data-done="${esc(v.id)}" aria-label="Move to Recorded">✓</button>`:'';
+  return `<div class="iw" style="--acts:${(lk?92:0)+(fl?52:0)+(ck?52:0)}px"><button class="item" data-open="${esc(v.id)}"><span style="overflow:hidden"><div class="t">${esc(v.title||'Untitled')}</div>${voteLine(v)}${sub?`<div class="s">${sub}</div>`:''}${tg?`<div class="tags">${tg}</div>`:''}</span>${showDate&&v.date?`<span class="d">${esc(shortD(v.date))}</span>`:''}</button><div class="acts">${fl}${lk}${ck}</div></div>`}
 
 function picker(kind,sel){const list=kind==='cats'?settings.categories:settings.people;const all=[...new Set([...list,...(sel||[])])];
   return all.length?`<div class="chips">${all.map(x=>`<button type="button" class="chip" data-chip="${kind}" data-val="${esc(x)}" aria-pressed="${(sel||[]).includes(x)}">${esc(x)}</button>`).join('')}</div>`:`<p class="note">None yet. Add some in Settings ⚙</p>`}
@@ -362,6 +366,7 @@ document.addEventListener('click',e=>{
   if(t.id==='fclear'){filt={q:'',cats:[],people:[],top:false};$('q').value='';renderFilters();renderList(view);return}
   if(t.dataset.chip){const on=t.getAttribute('aria-pressed')!=='true';t.setAttribute('aria-pressed',on);
     if(sheet&&sheet.mode==='video'){const v=videos[sheet.id];if(!v)return;const f=t.dataset.chip;const cur=new Set(v[f]||[]);on?cur.add(t.dataset.val):cur.delete(t.dataset.val);patch(sheet.id,{[f]:[...cur]})}return}
+  if(t.dataset.done){patch(t.dataset.done,{stage:'recorded',top:false});flash('Moved to Recorded');setTimeout(()=>flash(''),1800);return}
   if(t.dataset.flag){const v=videos[t.dataset.flag];if(v)patch(t.dataset.flag,{top:!v.top});return}
   if(t.hasAttribute('data-surprise')){const v=videos[sheet.id];if(v)patch(sheet.id,{surprise:!v.surprise});return}
   if(t.hasAttribute('data-ftop')){filt.top=!filt.top;renderFilters();renderList(view);return}
@@ -393,7 +398,7 @@ document.addEventListener('change',e=>{if(!sheet||sheet.mode!=='video')return;co
 
 /* start */
 const SESSION='nvp_session';const sk=s=>String(s).toLowerCase().trim().replace(/[.#$\[\]\/\s]+/g,'_')||'someone';
-let teamCode='NEWVIEW';let started=false;
+let started=false;let loaded=false;
 try{firebase.initializeApp({apiKey:"AIzaSyDYVYxiuxraOm0NR03eAN2YeTwp8X32n3A",authDomain:"everyday-strong-95844.firebaseapp.com",databaseURL:"https://everyday-strong-95844-default-rtdb.firebaseio.com",projectId:"everyday-strong-95844",storageBucket:"everyday-strong-95844.firebasestorage.app",messagingSenderId:"835314554846",appId:"1:835314554846:web:cd5367a8002833c6ed2f4f"},"nvplanner");
   DB=firebase.database(firebase.app("nvplanner"));
 }catch(e){DB=null}
@@ -406,7 +411,7 @@ function startApp(){if(started)return;started=true;
   seedIfEmpty.then(()=>{
     DB.ref(ROOT+'/surpriseCode').on('value',s=>{surpriseCode=s.exists()?String(s.val()):'';checkUnlock();render()});
     DB.ref(ROOT+'/settings').on('value',s=>{const x=s.val()||{};settings={people:Array.isArray(x.people)?x.people:Object.values(x.people||{}),categories:Array.isArray(x.categories)?x.categories:Object.values(x.categories||{})};render()});
-    DB.ref(ROOT+'/videos').on('value',s=>{const v=s.val()||{};const next={};for(const k in v){const d=v[k]||{};const arr=x=>Array.isArray(x)?x.filter(Boolean):Object.values(x||{});next[k]={...d,cats:arr(d.cats),people:arr(d.people)}}videos=next;clearTimeout(timer);flash('');render()},
+    DB.ref(ROOT+'/videos').on('value',s=>{const v=s.val()||{};const next={};for(const k in v){const d=v[k]||{};const arr=x=>Array.isArray(x)?x.filter(Boolean):Object.values(x||{});next[k]={...d,cats:arr(d.cats),people:arr(d.people)}}videos=next;if(!loaded){loaded=true;clearTimeout(timer);flash('')}render()},
       ()=>{clearTimeout(timer);flash('Could not load your planner right now.')});
   })}
 let surpriseCode='';
