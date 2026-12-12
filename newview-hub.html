@@ -268,8 +268,8 @@ function renderFilters(){const b=$('fbox');if(!b)return;
 function renderList(k){
   const q=filt.q.trim().toLowerCase();
   const vs=byStage(k).filter(v=>(!q||`${v.title} ${v.notes||''}`.toLowerCase().includes(q))
-    &&(!filt.cats.length||(v.cats||[]).some(x=>filt.cats.includes(x)))
-    &&(!filt.top||v.top)&&(!filt.people.length||(v.people||[]).some(x=>filt.people.includes(x))));
+    &&(!filt.cats.length||filt.cats.every(x=>(v.cats||[]).includes(x)))
+    &&(!filt.top||v.top)&&(!filt.people.length||filt.people.every(x=>(v.people||[]).includes(x))));
   const active=q||nf();
   $('listBox').innerHTML=k==='posted'&&!active?postedHTML(vs):vs.length?vs.map(v=>itemHTML(v)).join(''):`<div class="empty">${active?'No reels match.':`No reels in ${SN[k]} yet.`}</div>`}
 function renderStage(k){
