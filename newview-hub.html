@@ -185,7 +185,7 @@ const ST=[{k:'ideas',n:'Ideas'},{k:'recorded',n:'Recorded'},{k:'created',n:'Edit
 const SN=Object.fromEntries(ST.map(s=>[s.k,s.n]));
 const col=k=>`var(--s-${k})`;
 const MON=['January','February','March','April','May','June','July','August','September','October','November','December'];
-const DOW=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+const DOW=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
 const ymd=d=>`${d.getFullYear()}${'-'}${pad(d.getMonth()+1)}${'-'}${pad(d.getDate())}`;
@@ -240,7 +240,7 @@ function renderTabs(){
 
 function renderCalendar(){
   $('title').textContent=`${MON[ym.m]} ${ym.y}`;
-  const first=new Date(ym.y,ym.m,1);const off=(first.getDay()+6)%7;
+  const first=new Date(ym.y,ym.m,1);const off=first.getDay();
   const days=new Date(ym.y,ym.m+1,0).getDate();const cells=Math.ceil((off+days)/7)*7;
   const today=ymd(new Date());let g='';
   for(let i=0;i<cells;i++){const d=new Date(ym.y,ym.m,1-off+i);const s=ymd(d);const vs=onDate(s);
@@ -249,7 +249,7 @@ function renderCalendar(){
     g+=`<button class="${cls}" data-day="${s}" aria-label="${esc(longD(s))}, ${vs.length} reels"><span class="n">${d.getDate()}</span>${pv.slice(0,2).map(v=>`<span class="pill">${esc(v.title)}</span>`).join('')}${sv.length?`<span class="sdots">${sv.map(v=>`<span class="sdot" style="background:${SC[v.stage]||'#ccc'}"></span>`).join('')}</span>`:''}</button>`}
   const mStart=`${ym.y}${'-'}${pad(ym.m+1)}`;
   const month=all().filter(v=>v.date&&v.date.startsWith(mStart)).sort((a,b)=>a.date.localeCompare(b.date));
-  $('main').innerHTML=`<div class="cal"><div class="dow">${DOW.map((d,i)=>`<div class="${[0,2,4].includes(i)?'pd':''}">${d}</div>`).join('')}</div><div class="grid">${g}</div></div><div class="legend2"><span><span class="sdot" style="background:${SC.ideas}"></span>Ideas</span><span><span class="sdot" style="background:${SC.recorded}"></span>Recorded</span><span><span class="sdot" style="background:${SC.created}"></span>Edited</span></div>`}
+  $('main').innerHTML=`<div class="cal"><div class="dow">${DOW.map((d,i)=>`<div class="${[1,3,5].includes(i)?'pd':''}">${d}</div>`).join('')}</div><div class="grid">${g}</div></div><div class="legend2"><span><span class="sdot" style="background:${SC.ideas}"></span>Ideas</span><span><span class="sdot" style="background:${SC.recorded}"></span>Recorded</span><span><span class="sdot" style="background:${SC.created}"></span>Edited</span></div>`}
 
 const openSet=new Set();let openInit=false;
 function postedHTML(vs){
