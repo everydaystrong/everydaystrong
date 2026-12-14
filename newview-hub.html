@@ -382,7 +382,7 @@ document.addEventListener('click',e=>{
   if(t.id==='fclear'){filt={q:'',cats:[],people:[],top:false};$('q').value='';renderFilters();renderList(view);return}
   if(t.dataset.chip){const on=t.getAttribute('aria-pressed')!=='true';t.setAttribute('aria-pressed',on);
     if(sheet&&sheet.mode==='video'){const v=videos[sheet.id];if(!v)return;const f=t.dataset.chip;const cur=new Set(v[f]||[]);on?cur.add(t.dataset.val):cur.delete(t.dataset.val);patch(sheet.id,{[f]:[...cur]})}return}
-  if(t.dataset.unsched){patch(t.dataset.unsched,{date:''});flash('Removed from calendar');setTimeout(()=>flash(''),1800);return}
+  if(t.dataset.unsched){const v=videos[t.dataset.unsched];const back=v&&v.stage==='posted';patch(t.dataset.unsched,back?{date:'',stage:'created'}:{date:''});flash(back?'Removed and moved back to Edited':'Removed from calendar');setTimeout(()=>flash(''),1800);return}
   if(t.dataset.done){const id=t.dataset.done,v=videos[id];if(!v)return;
     if(v.stage==='created'){openSheet({mode:'postdate',id});return}
     const to=v.stage==='ideas'?'recorded':'created';patch(id,to==='recorded'?{stage:to,top:false}:{stage:to});flash('Moved to '+SN[to]);setTimeout(()=>flash(''),1800);return}
