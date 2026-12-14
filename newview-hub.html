@@ -214,7 +214,7 @@ function flash(t){$('status').textContent=t}
 
 const all=()=>Object.entries(videos).map(([id,v])=>({id,...v}));
 const byStage=k=>all().filter(v=>v.stage===k).sort((a,b)=>{if(k==='posted')return (b.date||'').localeCompare(a.date||'');const t=(!!b.top)-(!!a.top);if(t)return t;return (b.createdAt||0)-(a.createdAt||0)});
-const todayS=()=>ymd(new Date());const stageForDate=(v,d)=>(d&&d<=todayS())?'posted':v.stage;
+const todayS=()=>ymd(new Date());const stageForDate=(v,d)=>(d&&d<todayS())?'posted':v.stage;
 const SC={ideas:'#d8b56c',recorded:'#8db1d3',created:'#7fb08f'};
 const onDate=s=>all().filter(v=>v.date===s).sort((a,b)=>ST.findIndex(x=>x.k===a.stage)-ST.findIndex(x=>x.k===b.stage));
 
@@ -315,7 +315,7 @@ function renderSheet(){
   else if(s.mode==='postdate'){const v=videos[s.id];if(!v){closeSheet();return}
     if($('pdDate')&&el.dataset.pd===s.id)return;el.dataset.pd=s.id;
     el.innerHTML=head('When does it post?')+`<p class="note" style="margin-top:0">${esc(v.title||'Untitled')}</p>
-    <p class="note">Today or earlier moves it to Posted. A future date keeps it in Edited until that day.</p>
+    <p class="note">A past date moves it to Posted. Today or a future date keeps it in Edited until the day is over.</p>
     <input type="date" id="pdDate" value="${ymd(new Date())}" aria-label="Post date">
     <div class="savebar"><button class="btn" style="width:100%" data-postsave>Save</button></div>`}
   else if(s.mode==='settings'){
@@ -383,7 +383,7 @@ document.addEventListener('click',e=>{
   if(t.dataset.done){const id=t.dataset.done,v=videos[id];if(!v)return;
     if(v.stage==='created'){openSheet({mode:'postdate',id});return}
     const to=v.stage==='ideas'?'recorded':'created';patch(id,to==='recorded'?{stage:to,top:false}:{stage:to});flash('Moved to '+SN[to]);setTimeout(()=>flash(''),1800);return}
-  if(t.hasAttribute('data-postsave')){const d=$('pdDate').value;if(!d){$('pdDate').focus();return}const id=sheet.id;closeSheet();const st=d<=todayS()?'posted':'created';patch(id,{stage:st,date:d,top:false});flash(st==='posted'?'Moved to Posted':'Scheduled for '+shortD(d));setTimeout(()=>flash(''),1800);return}
+  if(t.hasAttribute('data-postsave')){const d=$('pdDate').value;if(!d){$('pdDate').focus();return}const id=sheet.id;closeSheet();const st=d<todayS()?'posted':'created';patch(id,{stage:st,date:d,top:false});flash(st==='posted'?'Moved to Posted':'Scheduled for '+shortD(d));setTimeout(()=>flash(''),1800);return}
   if(t.dataset.flag){const v=videos[t.dataset.flag];if(v)patch(t.dataset.flag,{top:!v.top});return}
   if(t.hasAttribute('data-surprise')){const v=videos[sheet.id];if(v)patch(sheet.id,{surprise:!v.surprise});return}
   if(t.hasAttribute('data-fonly')){filt.only=!filt.only;renderFilters();renderList(view);return}
@@ -406,7 +406,7 @@ document.addEventListener('submit',async e=>{e.preventDefault();
     try{localStorage.setItem('nvp_surprise',val)}catch(_){}checkUnlock();render();return}
   if(e.target.dataset.addset){const k=e.target.dataset.addset;const i=e.target.querySelector('input');const val=i.value.trim();if(!val||settings[k].includes(val))return;settings[k]=[...settings[k],val];saveSettings();return}
   if(e.target.id==='newForm'){const t=$('nTitle').value.trim();if(!t)return;const st=sheet.stage;const pick=k=>[...e.target.querySelectorAll(`[data-chip="${k}"][aria-pressed="true"]`)].map(b=>b.dataset.val);const data={title:t,stage:st,notes:$('nNotes').value,link:$('nLink').value.trim(),date:'',cats:pick('cats'),people:pick('people')};closeSheet();await create(data)}
-  if(e.target.id==='quickForm'){const t=$('quickTitle').value.trim();if(!t)return;const d=sheet.date;await create({title:t,stage:d<=todayS()?'posted':'ideas',notes:'',link:'',date:d});sheet={mode:'day',date:d};renderSheet()}
+  if(e.target.id==='quickForm'){const t=$('quickTitle').value.trim();if(!t)return;const d=sheet.date;await create({title:t,stage:d<todayS()?'posted':'ideas',notes:'',link:'',date:d});sheet={mode:'day',date:d};renderSheet()}
 });
 document.addEventListener('change',e=>{if(!sheet||sheet.mode!=='video')return;const id=sheet.id;const v=videos[id];if(!v)return;
   const f={fTitle:'title',fNotes:'notes',fLink:'link',fDate:'date'}[e.target.id];if(!f)return;
@@ -429,7 +429,7 @@ function startApp(){if(started)return;started=true;
   seedIfEmpty.then(()=>{
     DB.ref(ROOT+'/surpriseCode').on('value',s=>{surpriseCode=s.exists()?String(s.val()):'';checkUnlock();render()});
     DB.ref(ROOT+'/settings').on('value',s=>{const x=s.val()||{};settings={people:Array.isArray(x.people)?x.people:Object.values(x.people||{}),categories:Array.isArray(x.categories)?x.categories:Object.values(x.categories||{})};render()});
-    DB.ref(ROOT+'/videos').on('value',s=>{const v=s.val()||{};const next={};for(const k in v){const d=v[k]||{};const arr=x=>Array.isArray(x)?x.filter(Boolean):Object.values(x||{});next[k]={...d,cats:arr(d.cats),people:arr(d.people)}}videos=next;if(!loaded){loaded=true;clearTimeout(timer);flash('')}render();const td=todayS();for(const k in next){const x=next[k];if(x.stage==='created'&&x.date&&x.date<=td&&!autoMoved.has(k)){autoMoved.add(k);patch(k,{stage:'posted'})}}},
+    DB.ref(ROOT+'/videos').on('value',s=>{const v=s.val()||{};const next={};for(const k in v){const d=v[k]||{};const arr=x=>Array.isArray(x)?x.filter(Boolean):Object.values(x||{});next[k]={...d,cats:arr(d.cats),people:arr(d.people)}}videos=next;if(!loaded){loaded=true;clearTimeout(timer);flash('')}render();const td=todayS();for(const k in next){const x=next[k];if(x.stage==='created'&&x.date&&x.date<td&&!autoMoved.has(k)){autoMoved.add(k);patch(k,{stage:'posted'})}}},
       ()=>{clearTimeout(timer);flash('Could not load your planner right now.')});
   })}
 let surpriseCode='';
