@@ -70,6 +70,7 @@ h2{font:700 21px/1.2 Raleway,sans-serif;margin:0;color:var(--navy)}
 .iw .item{padding-right:calc(14px + var(--acts,0px))}
 .acts{position:absolute;right:10px;top:50%;transform:translateY(-50%);display:flex;gap:6px;align-items:center}
 .flag{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:#c9c4bb;font-size:19px}
+.flag.un{font-size:22px;color:#b3533f}
 .flag.ck{color:var(--green);font-weight:800}
 .flag.ck:active{background:#e6f1ea}
 .flag[aria-pressed=true]{background:#e6f1ea;border-color:#b9d7c4;color:#3f6f55}
@@ -220,7 +221,7 @@ const onDate=s=>all().filter(v=>v.date===s).sort((a,b)=>ST.findIndex(x=>x.k===a.
 
 function tally(v){const o=v.votes||{};const like=[],no=[];Object.values(o).forEach(x=>{if(x&&x.v==='like')like.push(x.n);else if(x&&x.v==='no')no.push(x.n)});return {like,no}}
 function voteLine(v){const t=tally(v);if(!t.like.length&&!t.no.length)return '';return `<div style="margin-top:5px">${t.like.length?`<span class="vc like">★ ${t.like.length}</span>`:''}${t.no.length?`<span class="vc no">✕ ${t.no.length}</span>`:''}</div>`}
-function itemHTML(v,showDate=true){
+function itemHTML(v,showDate=true,onDay=false){
   const sub=v.notes?esc(v.notes.split('\n')[0]):'';
   const tg=[...(v.cats||[]).map(x=>`<span class="tag">${esc(x)}</span>`),...(v.people||[]).map(x=>`<span class="tag p">${esc(x)}</span>`)].join('');
   const showLk=okLink(v.link)&&(!v.surprise||isOwner);
@@ -228,7 +229,8 @@ function itemHTML(v,showDate=true){
   const fl=v.stage!=='posted'?`<button class="flag" data-flag="${esc(v.id)}" aria-pressed="${!!v.top}" aria-label="Next trip">⚑</button>`:'';
   const nx={ideas:'Recorded',recorded:'Created',created:'Posted'}[v.stage];const nxl={ideas:'Recorded',recorded:'Edited',created:'Posted'}[v.stage];
   const ck=nx?`<button class="flag ck" data-done="${esc(v.id)}" aria-label="Move to ${nxl}">✓</button>`:'';
-  return `<div class="iw" style="--acts:${(lk?92:0)+(fl?52:0)+(ck?52:0)}px"><button class="item" data-open="${esc(v.id)}"><span style="overflow:hidden"><div class="t">${esc(v.title||'Untitled')}</div>${v.date&&v.stage!=='posted'?`<div style="margin-top:5px"><span class="sch">★ ${showDate?esc(shortD(v.date)):'In '+SN[v.stage]}</span></div>`:''}${voteLine(v)}${sub?`<div class="s">${sub}</div>`:''}${tg?`<div class="tags">${tg}</div>`:''}</span>${showDate&&v.date&&v.stage==='posted'?`<span class="d">${esc(shortD(v.date))}</span>`:''}</button><div class="acts">${fl}${lk}${ck}</div></div>`}
+  const un=onDay?`<button class="flag un" data-unsched="${esc(v.id)}" aria-label="Remove from this date">×</button>`:'';
+  return `<div class="iw" style="--acts:${(lk?92:0)+(fl?52:0)+(ck?52:0)+(un?52:0)}px"><button class="item" data-open="${esc(v.id)}"><span style="overflow:hidden"><div class="t">${esc(v.title||'Untitled')}</div>${v.date&&v.stage!=='posted'?`<div style="margin-top:5px"><span class="sch">★ ${showDate?esc(shortD(v.date)):'In '+SN[v.stage]}</span></div>`:''}${voteLine(v)}${sub?`<div class="s">${sub}</div>`:''}${tg?`<div class="tags">${tg}</div>`:''}</span>${showDate&&v.date&&v.stage==='posted'?`<span class="d">${esc(shortD(v.date))}</span>`:''}</button><div class="acts">${fl}${lk}${ck}${un}</div></div>`}
 
 function picker(kind,sel){const list=kind==='cats'?settings.categories:settings.people;const all=[...new Set([...list,...(sel||[])])];
   return all.length?`<div class="chips">${all.map(x=>`<button type="button" class="chip" data-chip="${kind}" data-val="${esc(x)}" aria-pressed="${(sel||[]).includes(x)}">${esc(x)}</button>`).join('')}</div>`:`<p class="note">None yet. Add some in Settings ⚙</p>`}
@@ -304,7 +306,7 @@ function renderSheet(){
   const el=$('sheet');const s=sheet;
   if(s.mode==='day'){const vs=onDate(s.date);
     el.innerHTML=head(esc(longD(s.date)))+`${isPD(parse(s.date))?'<p><span class="badge">Post day</span></p>':''}
-    <div class="list">${vs.length?vs.map(v=>itemHTML(v,false)).join(''):'<div class="empty">No reels on this day.</div>'}</div>
+    <div class="list">${vs.length?vs.map(v=>itemHTML(v,false,true)).join(''):'<div class="empty">No reels on this day.</div>'}</div>
     <p><button class="btn" style="width:100%" data-go="pick">Add a reel</button></p>`}
   else if(s.mode==='pick'){
     el.innerHTML=head('Which tab is it in?','day')+`<div class="seg">${ST.map(x=>`<button data-stage="${x.k}"><i style="background:${col(x.k)}"></i>${x.n}<small>${byStage(x.k).length}</small></button>`).join('')}</div>`}
@@ -380,6 +382,7 @@ document.addEventListener('click',e=>{
   if(t.id==='fclear'){filt={q:'',cats:[],people:[],top:false};$('q').value='';renderFilters();renderList(view);return}
   if(t.dataset.chip){const on=t.getAttribute('aria-pressed')!=='true';t.setAttribute('aria-pressed',on);
     if(sheet&&sheet.mode==='video'){const v=videos[sheet.id];if(!v)return;const f=t.dataset.chip;const cur=new Set(v[f]||[]);on?cur.add(t.dataset.val):cur.delete(t.dataset.val);patch(sheet.id,{[f]:[...cur]})}return}
+  if(t.dataset.unsched){patch(t.dataset.unsched,{date:''});flash('Removed from calendar');setTimeout(()=>flash(''),1800);return}
   if(t.dataset.done){const id=t.dataset.done,v=videos[id];if(!v)return;
     if(v.stage==='created'){openSheet({mode:'postdate',id});return}
     const to=v.stage==='ideas'?'recorded':'created';patch(id,to==='recorded'?{stage:to,top:false}:{stage:to});flash('Moved to '+SN[to]);setTimeout(()=>flash(''),1800);return}
